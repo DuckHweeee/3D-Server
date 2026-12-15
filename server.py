@@ -30,9 +30,20 @@ class UnityWebGLHandler(http.server.SimpleHTTPRequestHandler):
     
     def guess_type(self, path):
         """Return proper MIME types for Unity WebGL files."""
+        path_lower = path.lower()
+
+        # For .unityweb files, return the MIME type of the inner file
+        if path_lower.endswith('.unityweb'):
+            if '.wasm.' in path_lower:
+                return 'application/wasm'
+            elif '.framework.js.' in path_lower:
+                return 'application/javascript'
+            elif '.data.' in path_lower:
+                return 'application/octet-stream'
+            return 'application/octet-stream'
+
         # Unity WebGL specific MIME types
         unity_types = {
-            '.unityweb': 'application/octet-stream',
             '.wasm': 'application/wasm',
             '.wasm.gz': 'application/wasm',
             '.wasm.br': 'application/wasm',
@@ -45,12 +56,11 @@ class UnityWebGLHandler(http.server.SimpleHTTPRequestHandler):
             '.symbols.json.gz': 'application/json',
             '.symbols.json.br': 'application/json',
         }
-        
-        path_lower = path.lower()
+
         for ext, mime_type in unity_types.items():
             if path_lower.endswith(ext):
                 return mime_type
-        
+
         return super().guess_type(path)
     
     def do_GET(self):
@@ -81,14 +91,23 @@ class UnityWebGLHandler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 return open(path, 'rb')
             elif path.endswith('.br'):
-                # Serve brotli compressed files  
+                # Serve brotli compressed files
                 self.send_response(200)
                 self.send_header('Content-Encoding', 'br')
                 self.send_header('Content-Type', self.guess_type(path))
                 self.send_header('Content-Length', os.path.getsize(path))
                 self.end_headers()
                 return open(path, 'rb')
-        
+            elif path.endswith('.unityweb'):
+                # Serve Unity gzip-compressed files with Content-Encoding
+                # Do NOT send Content-Length with Content-Encoding: gzip
+                # as the browser decompresses and the sizes won't match
+                self.send_response(200)
+                self.send_header('Content-Encoding', 'gzip')
+                self.send_header('Content-Type', self.guess_type(path))
+                self.end_headers()
+                return open(path, 'rb')
+
         return super().send_head()
 
 
